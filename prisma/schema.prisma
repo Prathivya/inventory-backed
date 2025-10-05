@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Store {
+  id         Int             @id @default(autoincrement())
+  name       String          @db.VarChar(255)
+  address    String?
+  phone      String?         @db.VarChar(20)
+  email      String?         @db.VarChar(255)
+  timezone   String?         @default("UTC") @db.VarChar(50)
+  currency   String?         @default("USD") @db.VarChar(3)
+  isActive   Boolean?        @default(true) @map("is_active")
+  createdAt  DateTime?       @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt  DateTime?       @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  alerts     Alert[]
+  categories Category[]
+  products   Product[]
+  sales      Sale[]
+  movements  StockMovement[]
+  suppliers  Supplier[]
+  users      User[]
+
+  @@map("stores")
+}
+
+model User {
+  id           Int             @id @default(autoincrement())
+  email        String          @unique @db.VarChar(255)
+  passwordHash String          @map("password_hash") @db.VarChar(255)
+  name         String          @db.VarChar(255)
+  role         UserRole        @default(staff)
+  storeId      Int?            @map("store_id")
+  isActive     Boolean?        @default(true) @map("is_active")
+  createdAt    DateTime?       @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt    DateTime?       @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  sales        Sale[]
+  movements    StockMovement[]
+  sessions     UserSession[]
+  store        Store?          @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([email], map: "idx_users_email")
+  @@index([storeId], map: "idx_users_store")
+  @@map("users")
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(100)
+  description String?
+  storeId     Int?      @map("store_id")
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products    Product[]
+
+  @@unique([name, storeId])
+  @@index([storeId], map: "idx_categories_store")
+  @@map("categories")
+}
+
+model Supplier {
+  id            Int       @id @default(autoincrement())
+  name          String    @db.VarChar(255)
+  contactPerson String?   @map("contact_person") @db.VarChar(255)
+  email         String?   @db.VarChar(255)
+  phone         String?   @db.VarChar(20)
+  address       String?
+  storeId       Int?      @map("store_id")
+  isActive      Boolean?  @default(true) @map("is_active")
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt     DateTime? @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  products      Product[]
+  store         Store?    @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([storeId], map: "idx_suppliers_store")
+  @@map("suppliers")
+}
+
+model Product {
+  id           Int             @id @default(autoincrement())
+  sku          String          @unique @db.VarChar(100)
+  name         String          @db.VarChar(255)
+  description  String?
+  categoryId   Int?            @map("category_id")
+  currentStock Int             @default(0) @map("current_stock")
+  maxStock     Int             @map("max_stock")
+  minStock     Int             @default(0) @map("min_stock")
+  price        Decimal         @db.Decimal(10, 2)
+  cost         Decimal         @db.Decimal(10, 2)
+  supplierId   Int?            @map("supplier_id")
+  imageUrl     String?         @map("image_url") @db.VarChar(500)
+  expiryDate   DateTime?       @map("expiry_date") @db.Date
+  storeId      Int?            @map("store_id")
+  isActive     Boolean?        @default(true) @map("is_active")
+  createdAt    DateTime?       @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt    DateTime?       @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  alerts       Alert[]
+  category     Category?       @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  store        Store?          @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  supplier     Supplier?       @relation(fields: [supplierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales        Sale[]
+  movements    StockMovement[]
+
+  @@index([categoryId], map: "idx_products_category")
+  @@index([sku], map: "idx_products_sku")
+  @@index([currentStock, minStock], map: "idx_products_stock_status")
+  @@index([storeId], map: "idx_products_store_id")
+  @@index([supplierId], map: "idx_products_supplier")
+  @@map("products")
+}
+
+model Sale {
+  id          Int       @id @default(autoincrement())
+  productId   Int?      @map("product_id")
+  quantity    Int
+  unitPrice   Decimal   @map("unit_price") @db.Decimal(10, 2)
+  totalAmount Decimal   @map("total_amount") @db.Decimal(10, 2)
+  storeId     Int?      @map("store_id")
+  userId      Int?      @map("user_id")
+  saleDate    DateTime? @default(now()) @map("sale_date") @db.Timestamp(6)
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user        User?     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([saleDate], map: "idx_sales_date")
+  @@index([saleDate, storeId], map: "idx_sales_date_store")
+  @@index([productId], map: "idx_sales_product_id")
+  @@index([storeId], map: "idx_sales_store_id")
+  @@index([userId], map: "idx_sales_user_id")
+  @@map("sales")
+}
+
+model StockMovement {
+  id            Int          @id @default(autoincrement())
+  productId     Int?         @map("product_id")
+  movementType  MovementType @map("movement_type")
+  quantity      Int
+  previousStock Int          @map("previous_stock")
+  newStock      Int          @map("new_stock")
+  referenceId   Int?         @map("reference_id")
+  referenceType String?      @map("reference_type") @db.VarChar(50)
+  notes         String?
+  userId        Int?         @map("user_id")
+  storeId       Int?         @map("store_id")
+  createdAt     DateTime?    @default(now()) @map("created_at") @db.Timestamp(6)
+  product       Product?     @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  store         Store?       @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user          User?        @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([createdAt], map: "idx_stock_movements_date")
+  @@index([productId], map: "idx_stock_movements_product")
+  @@index([movementType], map: "idx_stock_movements_type")
+  @@map("stock_movements")
+}
+
+model Alert {
+  id          Int       @id @default(autoincrement())
+  type        AlertType
+  title       String    @db.VarChar(255)
+  message     String
+  productId   Int?      @map("product_id")
+  storeId     Int?      @map("store_id")
+  isRead      Boolean?  @default(false) @map("is_read")
+  isDismissed Boolean?  @default(false) @map("is_dismissed")
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  readAt      DateTime? @map("read_at") @db.Timestamp(6)
+  dismissedAt DateTime? @map("dismissed_at") @db.Timestamp(6)
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId], map: "idx_alerts_product")
+  @@index([storeId], map: "idx_alerts_store_id")
+  @@index([type], map: "idx_alerts_type")
+  @@map("alerts")
+}
+
+model UserSession {
+  id           Int       @id @default(autoincrement())
+  userId       Int?      @map("user_id")
+  refreshToken String    @map("refresh_token") @db.VarChar(500)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamp(6)
+  createdAt    DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  lastUsedAt   DateTime? @default(now()) @map("last_used_at") @db.Timestamp(6)
+  ipAddress    String?   @map("ip_address") @db.Inet
+  userAgent    String?   @map("user_agent")
+  user         User?     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([expiresAt], map: "idx_sessions_expires")
+  @@index([refreshToken], map: "idx_sessions_token")
+  @@index([userId], map: "idx_sessions_user_id")
+  @@map("user_sessions")
+}
+
+enum UserRole {
+  owner
+  manager
+  staff
+
+  @@map("user_role")
+}
+
+enum MovementType {
+  in
+  out
+  adjustment
+
+  @@map("movement_type")
+}
+
+enum AlertType {
+  critical
+  warning
+  info
+
+  @@map("alert_type")
+}
